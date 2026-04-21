@@ -1,0 +1,1272 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scoreboard Display</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    @font-face { font-family: 'Zona Pro'; src: url('/fonts/zonapro-thin.otf') format('opentype'); font-weight: 100; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Zona Pro'; src: url('/fonts/zonapro-light.otf') format('opentype'); font-weight: 300; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Zona Pro'; src: url('/fonts/zonapro-regular.otf') format('opentype'); font-weight: 400; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Zona Pro'; src: url('/fonts/zonapro-semibold.otf') format('opentype'); font-weight: 600; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Zona Pro'; src: url('/fonts/zonapro-bold.otf') format('opentype'); font-weight: 700; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Zona Pro'; src: url('/fonts/zonapro-extrabold.otf') format('opentype'); font-weight: 800; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Zona Pro'; src: url('/fonts/zonapro-black.otf') format('opentype'); font-weight: 900; font-style: normal; font-display: swap; }
+
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #020817;
+    }
+
+    body {
+      font-family: 'Zona Pro', 'Arial', sans-serif;
+      position: relative;
+    }
+
+    /* ─── Background ─── */
+    #bg {
+      position: fixed;
+      inset: 0;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      background-color: #020817;
+      z-index: 0;
+      transition: background-image 0.5s;
+    }
+    #bg::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg,
+        rgba(1,4,20,0.72) 0%,
+        rgba(1,4,20,0.60) 50%,
+        rgba(1,4,20,0.85) 100%
+      );
+    }
+
+    /* ─── Main Container ─── */
+    #scoreboard {
+      position: relative;
+      z-index: 1;
+      width: 100vw;
+      height: 100vh;
+      display: grid;
+      grid-template-rows: 9vh 52vh 22vh 17vh;
+    }
+
+    /* ─── Header ─── */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(90deg, rgba(1,8,40,0.92), rgba(10,20,80,0.92), rgba(1,8,40,0.92));
+      border-bottom: 2px solid rgba(56,189,248,0.6);
+      padding: 0 3vw;
+      gap: 2vw;
+    }
+    .header-line {
+      flex: 1;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(56,189,248,0.4), transparent);
+    }
+    .competition-name {
+      font-family: 'Zona Pro', sans-serif;
+      font-weight: 700;
+      font-size: clamp(14px, 2.8vh, 32px);
+      color: #38BDF8;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      text-shadow: 0 0 20px rgba(56,189,248,0.4);
+    }
+
+    /* ─── Main Board ─── */
+    .main-board {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      background: linear-gradient(180deg, rgba(1,8,40,0.88) 0%, rgba(1,5,25,0.82) 100%);
+      border-bottom: 1px solid rgba(56,189,248,0.25);
+      padding: 1.5vh 2vw;
+      position: relative;
+    }
+
+    /* ─── Team Sections ─── */
+    .team-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.2vh;
+      padding: 0 2vw;
+    }
+
+    .team-logo-wrap {
+      width: clamp(130px, 23vh, 260px);
+      height: clamp(130px, 23vh, 260px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .team-logo {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 0 12px rgba(255,255,255,0.25));
+    }
+    .team-logo-placeholder {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      border: 2px dashed rgba(255,255,255,0.15);
+    }
+
+    .team-name {
+      font-family: 'Zona Pro', sans-serif;
+      font-weight: 700;
+      font-size: clamp(16px, 4vh, 48px);
+      color: #FFFFFF;
+      text-align: center;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      text-shadow: 0 2px 15px rgba(0,0,0,0.9);
+      line-height: 1.1;
+    }
+
+    /* ─── Center (Score + Timer) ─── */
+    .center-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1.5vh;
+      padding: 0 2vw;
+    }
+
+    .score-row {
+      display: flex;
+      align-items: center;
+      gap: 1.5vw;
+    }
+
+    .score-num {
+      font-family: 'Zona Pro', sans-serif;
+      font-size: clamp(80px, 23vh, 270px);
+      line-height: 0.95;
+      color: #FFFFFF;
+      min-width: 5vw;
+      text-align: center;
+      text-shadow:
+        0 0 40px rgba(255,255,255,0.15),
+        0 4px 30px rgba(0,0,0,0.9);
+      transition: color 0.15s;
+    }
+    .score-num.flash {
+      animation: scoreFlash 0.8s ease-out;
+    }
+    @keyframes scoreFlash {
+      0%   { color: #38BDF8; text-shadow: 0 0 60px rgba(56,189,248,0.9), 0 0 30px rgba(56,189,248,0.6); }
+      60%  { color: #E0F4FF; }
+      100% { color: #FFFFFF; text-shadow: 0 0 40px rgba(255,255,255,0.15), 0 4px 30px rgba(0,0,0,0.9); }
+    }
+
+    .score-sep {
+      font-family: 'Zona Pro', sans-serif;
+      font-size: clamp(70px, 20vh, 230px);
+      line-height: 0.95;
+      color: #ffffff;
+      text-shadow: 0 0 20px rgba(56,189,248,0.5);
+    }
+
+    /* Timer */
+    .timer-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5vh;
+    }
+
+    .timer-box {
+      display: flex;
+      align-items: center;
+      gap: 0.5vw;
+      background: rgba(56,189,248,0.08);
+      border: 1.5px solid rgba(56,189,248,0.4);
+      border-radius: 0.6vh;
+      padding: 0.5vh 1.8vw;
+    }
+
+    .timer-main {
+      font-family: 'Zona Pro', sans-serif;
+      font-size: clamp(28px, 7.5vh, 96px);
+      color: #ffffff;
+      letter-spacing: 0.05em;
+      text-shadow: 0 0 20px rgba(56,189,248,0.5);
+      line-height: 1;
+    }
+
+    .timer-stoppage {
+      font-family: 'Zona Pro', sans-serif;
+      font-size: clamp(14px, 3.5vh, 48px);
+      color: #FF6B35;
+      letter-spacing: 0.05em;
+      text-shadow: 0 0 15px rgba(255,107,53,0.6);
+      line-height: 1;
+    }
+
+    .timer-stoppage-box {
+      display: flex;
+      align-items: center;
+      gap: 0.6vw;
+      background: #38BDF8;
+      border-radius: 0.6vh;
+      padding: 0.4vh 0.8vw;
+      white-space: nowrap;
+    }
+    .stoppage-extra-time {
+      font-family: 'Zona Pro', sans-serif;
+      font-size: clamp(22px, 6vh, 80px);
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: 0.05em;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum";
+      line-height: 1;
+      width: 5.4ch;
+      text-align: center;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .stoppage-box-sep {
+      font-size: clamp(16px, 4vh, 55px);
+      color: rgba(255,255,255,0.4);
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .stoppage-box-limit {
+      font-family: 'Zona Pro', sans-serif;
+      font-size: clamp(20px, 5.5vh, 72px);
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: 0.04em;
+      line-height: 1;
+      width: 3.2ch;
+      text-align: center;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .timer-stoppage-box.status-mode .stoppage-extra-time {
+      width: auto;
+      font-size: clamp(16px, 4vh, 58px);
+      letter-spacing: 0.18em;
+    }
+    .timer-stoppage-box.status-mode .stoppage-box-sep,
+    .timer-stoppage-box.status-mode .stoppage-box-limit {
+      display: none;
+    }
+
+    .half-label { display: none; }
+
+    /* Status overlay (halftime / fulltime) */
+    .status-overlay {
+      display: none;
+      position: absolute;
+      inset: 0;
+      align-items: center;
+      justify-content: center;
+      background: rgba(1,4,20,0.75);
+      z-index: 5;
+    }
+    .status-overlay.show { display: flex; }
+    .status-overlay-text {
+      font-family: 'Zona Pro', sans-serif;
+      font-size: clamp(40px, 10vh, 130px);
+      color: #38BDF8;
+      letter-spacing: 0.15em;
+      text-shadow: 0 0 40px rgba(56,189,248,0.6), 0 0 80px rgba(56,189,248,0.2);
+      animation: statusPulse 2.5s ease-in-out infinite;
+    }
+    @keyframes statusPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.7; }
+    }
+
+    /* ─── Scorers ─── */
+    .scorers-section {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      padding: 1.5vh 4vw;
+      gap: 2vw;
+      background: rgba(1,5,25,0.86);
+      border-bottom: 1px solid rgba(56,189,248,0.15);
+      overflow: hidden;
+    }
+
+    .scorers-col {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5vh;
+      overflow: hidden;
+    }
+    .scorers-col.home { align-items: flex-end; }
+    .scorers-col.away { align-items: flex-start; }
+
+    .scorer-item {
+      display: flex;
+      align-items: center;
+      gap: 0.6vw;
+      animation: fadeInScorer 0.4s ease-out;
+    }
+    @keyframes fadeInScorer {
+      from { opacity: 0; transform: translateY(-6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .scorer-ball { font-size: clamp(10px, 2vh, 22px); line-height: 1; }
+    .scorer-name {
+      font-family: 'Zona Pro', sans-serif;
+      font-weight: 700;
+      font-size: clamp(11px, 2.3vh, 28px);
+      color: #FFFFFF;
+      white-space: nowrap;
+      text-shadow: 0 1px 8px rgba(0,0,0,0.8);
+      text-transform: uppercase;
+    }
+    .scorer-minute {
+      font-family: 'Zona Pro', sans-serif;
+      font-weight: 600;
+      font-size: clamp(10px, 2vh, 24px);
+      color: #38BDF8;
+      white-space: nowrap;
+    }
+
+    /* ─── Sponsors ─── */
+    .sponsors-section {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255,255,255,0.97);
+      padding: 1.5vh 3vw;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .sponsors-track-wrap {
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .sponsors-track {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4vw;
+      flex-wrap: nowrap;
+    }
+    .sponsors-track.scroll {
+      animation: scrollSponsors 25s linear infinite;
+      width: max-content;
+    }
+    @keyframes scrollSponsors {
+      0%   { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+
+    .sponsor-logo {
+      max-height: 11vh;
+      max-width: 14vw;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+
+    /* ─── Substitution Overlay ─── */
+    #subOverlay {
+      position: fixed;
+      inset: 0 0 17vh 0;
+      z-index: 160;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3vh;
+      background: rgba(1,5,25,0.93);
+      opacity: 0;
+      pointer-events: none;
+    }
+    #subOverlay.show {
+      animation: subFadeIn 0.5s ease-out forwards;
+    }
+    #subOverlay.hiding {
+      animation: subFadeOut 0.4s ease-in forwards;
+    }
+    @keyframes subFadeIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+    @keyframes subFadeOut {
+      from { opacity: 1; }
+      to   { opacity: 0; }
+    }
+    .sub-header {
+      display: flex;
+      align-items: center;
+      gap: 2vw;
+    }
+    .sub-team-name {
+      font-family: 'Zona Pro', sans-serif;
+      font-weight: 800;
+      font-size: clamp(20px, 4vh, 56px);
+      color: #38BDF8;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      text-shadow: 0 0 30px rgba(56,189,248,0.5);
+    }
+    .sub-minute {
+      font-family: 'Zona Pro', sans-serif;
+      font-weight: 700;
+      font-size: clamp(18px, 3.5vh, 48px);
+      color: rgba(255,255,255,0.4);
+      letter-spacing: 0.08em;
+    }
+    .sub-players {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2vh;
+    }
+    .sub-row {
+      display: flex;
+      align-items: center;
+      gap: 2vw;
+      animation: subRowIn 0.5s ease-out both;
+    }
+    .sub-row:nth-child(1) { animation-delay: 0.1s; }
+    .sub-row:nth-child(2) { animation-delay: 0.25s; }
+    @keyframes subRowIn {
+      from { opacity: 0; transform: translateX(-30px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    .sub-arrow {
+      font-size: clamp(30px, 7vh, 90px);
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .sub-arrow.in  { color: #22c55e; filter: drop-shadow(0 0 12px rgba(34,197,94,0.7)); }
+    .sub-arrow.out { color: #ef4444; filter: drop-shadow(0 0 12px rgba(239,68,68,0.7)); }
+    .sub-player {
+      font-family: 'Zona Pro', sans-serif;
+      font-weight: 800;
+      font-size: clamp(28px, 7.5vh, 100px);
+      color: #fff;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      text-shadow: 0 2px 20px rgba(0,0,0,0.8);
+      white-space: nowrap;
+    }
+    .sub-player.out-player {
+      color: rgba(255,255,255,0.45);
+      font-weight: 700;
+    }
+    .sub-divider {
+      width: 30vw;
+      height: 1px;
+      background: rgba(255,255,255,0.12);
+    }
+
+    /* Fullscreen btn */
+    #fsBtn {
+      position: fixed;
+      bottom: 1vh;
+      right: 1vw;
+      z-index: 100;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: rgba(255,255,255,0.5);
+      border-radius: 4px;
+      padding: 4px 8px;
+      cursor: pointer;
+      font-size: 12px;
+      font-family: sans-serif;
+      transition: opacity 0.3s;
+    }
+    #fsBtn:hover { opacity: 1; background: rgba(255,255,255,0.2); }
+
+    /* ─── Goal Animation ─── */
+    #goalOverlay {
+      position: fixed; inset: 0; z-index: 200;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      background: rgba(0,0,0,0);
+      pointer-events: none;
+      overflow: hidden;
+    }
+    #goalOverlay.show { animation: goalFade 15s ease-out forwards; }
+    @keyframes goalFade {
+      0%   { background: rgba(0,0,0,0); }
+      3%   { background: rgba(0,0,0,0.88); }
+      85%  { background: rgba(0,0,0,0.88); }
+      100% { background: rgba(0,0,0,0); }
+    }
+    .goal-word {
+      font-family: 'Zona Pro', sans-serif;
+      font-weight: 800;
+      font-size: clamp(80px, 22vw, 280px);
+      color: #38BDF8;
+      line-height: 0.9;
+      letter-spacing: 0.04em;
+      opacity: 0;
+      text-shadow: 0 0 80px rgba(56,189,248,0.8), 0 0 160px rgba(56,189,248,0.3);
+    }
+    #goalOverlay.show .goal-word { animation: goalPop 15s ease-out forwards; }
+    @keyframes goalPop {
+      0%   { opacity: 0; transform: scale(0.2) rotate(-6deg); }
+      4%   { opacity: 1; transform: scale(1.08) rotate(1deg); }
+      8%   { transform: scale(1) rotate(0deg); }
+      82%  { opacity: 1; }
+      100% { opacity: 0; transform: scale(1.15); }
+    }
+    .goal-team-label {
+      font-family: 'Zona Pro', sans-serif;
+      font-weight: 700;
+      font-size: clamp(20px, 4vw, 60px);
+      color: rgba(255,255,255,0.85);
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      opacity: 0;
+      margin-top: 1vh;
+    }
+    #goalOverlay.show .goal-team-label { animation: labelFade 15s ease-out forwards; }
+    @keyframes labelFade {
+      0%,6% { opacity: 0; transform: translateY(20px); }
+      12%   { opacity: 1; transform: translateY(0); }
+      82%   { opacity: 1; }
+      100%  { opacity: 0; }
+    }
+    .goal-particles { position: absolute; inset: 0; pointer-events: none; }
+    .gp {
+      position: absolute;
+      border-radius: 50%;
+      opacity: 0;
+    }
+    #goalOverlay.show .gp { animation: gpFly ease-out both; }
+    @keyframes gpFly {
+      0%   { opacity: 1; transform: translate(0,0) scale(1); }
+      100% { opacity: 0; transform: var(--tx) scale(0); }
+    }
+
+    /* ─── Lineup Overlay ─── */
+    #lineupOverlay {
+      position: fixed; inset: 0; z-index: 150;
+      display: none;
+      flex-direction: column;
+      background: rgba(1,5,25,0.97);
+      padding: 2vh 3vw;
+      gap: 1vh;
+      opacity: 0;
+    }
+    #lineupOverlay.show {
+      display: flex;
+      animation: lineupFadeIn 0.6s ease-out forwards;
+    }
+    #lineupOverlay.hiding {
+      display: flex;
+      animation: lineupFadeOut 0.5s ease-in forwards;
+    }
+    @keyframes lineupFadeIn {
+      from { opacity: 0; transform: translateY(18px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes lineupFadeOut {
+      from { opacity: 1; transform: translateY(0); }
+      to   { opacity: 0; transform: translateY(-18px); }
+    }
+
+    .lineup-header {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3vw;
+      flex-shrink: 0;
+    }
+    .lineup-header-logo {
+      height: clamp(50px, 7vh, 90px);
+      object-fit: contain;
+      filter: drop-shadow(0 0 8px rgba(255,255,255,0.2));
+    }
+    .lineup-header-vs {
+      font-family: 'Zona Pro', sans-serif;
+      font-size: clamp(20px, 3.5vh, 46px);
+      font-weight: 700;
+      color: rgba(255,255,255,0.3);
+    }
+
+    .lineup-cols {
+      display: grid;
+      grid-template-columns: 1fr 2px 1fr;
+      gap: 0 3vw;
+      flex: 1;
+      overflow: hidden;
+    }
+    .lineup-divider {
+      background: rgba(56,189,248,0.2);
+      align-self: stretch;
+    }
+    .lineup-col { display: flex; flex-direction: column; gap: 0.35vh; overflow: hidden; }
+    .lineup-col-header {
+      font-family: 'Zona Pro', sans-serif;
+      font-weight: 700;
+      font-size: clamp(16px, 3.2vh, 42px);
+      color: #38BDF8;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      padding-bottom: 0.6vh;
+      border-bottom: 1px solid rgba(56,189,248,0.3);
+      margin-bottom: 0.3vh;
+      flex-shrink: 0;
+    }
+    .lineup-col.away .lineup-col-header { text-align: right; }
+
+    .lineup-player {
+      display: flex;
+      align-items: center;
+      gap: 1.5vw;
+      opacity: 0;
+      animation: revealPlayer 0.5s ease-out forwards;
+      flex-shrink: 0;
+    }
+    .lineup-col.away .lineup-player { flex-direction: row-reverse; }
+    @keyframes revealPlayer {
+      from { opacity: 0; transform: translateX(-24px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    .lineup-col.away .lineup-player { animation-name: revealPlayerR; }
+    @keyframes revealPlayerR {
+      from { opacity: 0; transform: translateX(24px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    .player-num {
+      font-family: 'Zona Pro', sans-serif;
+      font-weight: 700;
+      font-size: clamp(16px, 3.4vh, 48px);
+      color: #38BDF8;
+      min-width: 5.5vw;
+      text-align: center;
+      background: rgba(56,189,248,0.1);
+      border-radius: 4px;
+      padding: 0.15vh 0.6vw;
+      flex-shrink: 0;
+      line-height: 1.15;
+    }
+    .player-name-lp {
+      font-family: 'Zona Pro', sans-serif;
+      font-weight: 600;
+      font-size: clamp(16px, 3.6vh, 52px);
+      color: #FFFFFF;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      line-height: 1.15;
+    }
+    .lineup-col.away .player-name-lp { text-align: right; }
+
+    .lineup-subs {
+      margin-top: 0.8vh;
+      padding-top: 0.6vh;
+      border-top: 1px solid rgba(255,255,255,0.08);
+    }
+    .subs-label {
+      font-family: 'Zona Pro', sans-serif;
+      font-weight: 700;
+      font-size: clamp(12px, 2.2vh, 30px);
+      color: rgba(56,189,248,0.7);
+      letter-spacing: 0.14em;
+      display: block;
+      margin-bottom: 0.3vh;
+    }
+    .subs-text {
+      font-family: 'Zona Pro', sans-serif;
+      font-weight: 500;
+      font-size: clamp(12px, 2.3vh, 32px);
+      color: rgba(255,255,255,0.6);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .lineup-col.away .lineup-subs { text-align: right; }
+
+    /* ─── Lineup Sponsors Bar ─── */
+    .lineup-sponsors-bar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4vw;
+      background: rgba(255,255,255,0.97);
+      padding: 1.5vh 3vw;
+      margin: 0 -3vw -2vh;
+    }
+    .lineup-sponsors-bar img {
+      max-height: 11vh;
+      max-width: 14vw;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+
+    .lineup-coach {
+      display: flex;
+      align-items: center;
+      gap: 1.5vw;
+      margin-top: 1vh;
+      padding-top: 0.8vh;
+      border-top: 1px solid rgba(56,189,248,0.2);
+      flex-shrink: 0;
+    }
+    .lineup-col.away .lineup-coach { flex-direction: row-reverse; }
+    .coach-label {
+      font-family: 'Zona Pro', sans-serif;
+      font-weight: 700;
+      font-size: clamp(14px, 3vh, 42px);
+      color: #38BDF8;
+      letter-spacing: 0.12em;
+      flex-shrink: 0;
+    }
+    .coach-name {
+      font-family: 'Zona Pro', sans-serif;
+      font-weight: 600;
+      font-size: clamp(14px, 3.2vh, 44px);
+      color: rgba(255,255,255,0.8);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body>
+
+<div id="bg"></div>
+
+<!-- ─── Goal Animation Overlay ─── -->
+<div id="goalOverlay">
+  <div class="goal-particles" id="goalParticles"></div>
+  <div class="goal-word">ΓΚΟΛ!</div>
+  <div class="goal-team-label" id="goalTeamLabel"></div>
+</div>
+
+<!-- ─── Substitution Overlay ─── -->
+<div id="subOverlay">
+  <div class="sub-header">
+    <span class="sub-team-name" id="subTeamLabel"></span>
+    <span class="sub-minute" id="subMinuteLabel"></span>
+  </div>
+  <div class="sub-players">
+    <div class="sub-row">
+      <span class="sub-arrow in">▲</span>
+      <span class="sub-player" id="subPlayerInLabel"></span>
+    </div>
+    <div class="sub-divider"></div>
+    <div class="sub-row">
+      <span class="sub-arrow out">▼</span>
+      <span class="sub-player out-player" id="subPlayerOutLabel"></span>
+    </div>
+  </div>
+</div>
+
+<!-- ─── Lineup Overlay ─── -->
+<div id="lineupOverlay">
+  <div class="lineup-header">
+    <img class="lineup-header-logo" id="lineupHomeLogo" src="" alt="" style="display:none">
+    <span class="lineup-header-vs">VS</span>
+    <img class="lineup-header-logo" id="lineupAwayLogo" src="" alt="" style="display:none">
+  </div>
+  <div class="lineup-cols">
+    <div class="lineup-col home">
+      <div class="lineup-col-header" id="lineupHomeName">ΟΜΑΔΑ Α</div>
+      <div id="lineupHomePlayers"></div>
+      <div class="lineup-coach" id="lineupHomeCoach" style="display:none">
+        <span class="coach-label">COACH</span>
+        <span class="coach-name" id="lineupHomeCoachName"></span>
+      </div>
+      <div class="lineup-subs" id="lineupHomeSubs" style="display:none">
+        <span class="subs-label">ΑΝΑΠΛΗΡΩΜΑΤΙΚΟΙ</span>
+        <div class="subs-text" id="lineupHomeSubsText"></div>
+      </div>
+    </div>
+    <div class="lineup-divider"></div>
+    <div class="lineup-col away">
+      <div class="lineup-col-header" id="lineupAwayName">ΟΜΑΔΑ Β</div>
+      <div id="lineupAwayPlayers"></div>
+      <div class="lineup-coach" id="lineupAwayCoach" style="display:none">
+        <span class="coach-name" id="lineupAwayCoachName"></span>
+        <span class="coach-label">COACH</span>
+      </div>
+      <div class="lineup-subs" id="lineupAwaySubs" style="display:none">
+        <span class="subs-label">ΑΝΑΠΛΗΡΩΜΑΤΙΚΟΙ</span>
+        <div class="subs-text" id="lineupAwaySubsText"></div>
+      </div>
+    </div>
+  </div>
+  <div class="lineup-sponsors-bar" id="lineupSponsorsBar"></div>
+</div>
+
+<div id="scoreboard">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-line"></div>
+    <div class="competition-name" id="compName">ΠΡΩΤΑΘΛΗΜΑ</div>
+    <div class="header-line"></div>
+  </div>
+
+  <!-- Main board -->
+  <div class="main-board" id="mainBoard">
+
+    <!-- Status overlay (halftime / fulltime) -->
+    <div class="status-overlay" id="statusOverlay">
+      <div class="status-overlay-text" id="statusText"></div>
+    </div>
+
+    <!-- Home -->
+    <div class="team-section">
+      <div class="team-logo-wrap">
+        <img class="team-logo" id="homeLogo" src="" alt="" style="display:none">
+        <div class="team-logo-placeholder" id="homeLogoPlaceholder"></div>
+      </div>
+      <div class="team-name" id="homeName">ΟΜΑΔΑ Α</div>
+    </div>
+
+    <!-- Center -->
+    <div class="center-section">
+      <div class="score-row">
+        <span class="score-num" id="homeScore">0</span>
+        <span class="score-sep">:</span>
+        <span class="score-num" id="awayScore">0</span>
+      </div>
+      <div class="timer-wrap">
+        <div class="timer-box">
+          <div class="timer-main" id="timerMain">00:00</div>
+        </div>
+        <div class="timer-stoppage" id="timerStoppage" style="display:none"></div>
+        <div class="timer-stoppage-box" id="timerStoppageBox" style="display:none">
+          <span class="stoppage-extra-time" id="stoppageExtraTime">00:00</span>
+          <span class="stoppage-box-sep" id="stoppageBoxSep">|</span>
+          <span class="stoppage-box-limit" id="stoppageBoxLimit">+0'</span>
+        </div>
+        <div class="half-label" id="halfLabel"></div>
+      </div>
+    </div>
+
+    <!-- Away -->
+    <div class="team-section">
+      <div class="team-logo-wrap">
+        <img class="team-logo" id="awayLogo" src="" alt="" style="display:none">
+        <div class="team-logo-placeholder" id="awayLogoPlaceholder"></div>
+      </div>
+      <div class="team-name" id="awayName">ΟΜΑΔΑ Β</div>
+    </div>
+
+  </div><!-- /main-board -->
+
+  <!-- Scorers -->
+  <div class="scorers-section">
+    <div class="scorers-col home" id="homeScorers"></div>
+    <div class="scorers-col away" id="awayScorers"></div>
+  </div>
+
+  <!-- Sponsors -->
+  <div class="sponsors-section" id="sponsorsSection">
+    <div class="sponsors-track-wrap">
+      <div class="sponsors-track" id="sponsorsTrack"></div>
+    </div>
+  </div>
+
+</div><!-- /scoreboard -->
+
+<button id="fsBtn" onclick="toggleFullscreen()">&#x26F6; Fullscreen</button>
+
+<script>
+  const socket = io();
+  let prevHomeScore = 0;
+  let prevAwayScore = 0;
+  let curState = null;
+  let prevScorersKey = null;
+
+  // ─── Timer display ───
+  function formatTimer(elapsed, stoppageTime, half) {
+    const totalSec = Math.floor(elapsed);
+    const minutes  = Math.floor(totalSec / 60);
+    const seconds  = totalSec % 60;
+    const halfMax  = half === 1 ? 45 : 90;
+    const mm = String(minutes).padStart(2,'0');
+    const ss = String(seconds).padStart(2,'0');
+
+    if (stoppageTime > 0) {
+      if (minutes >= halfMax) {
+        const extra = minutes - halfMax;
+        return { main: `${halfMax}:00`, stoppage: `+${extra}'` };
+      }
+      return { main: `${mm}:${ss}`, stoppage: `+${stoppageTime}'` };
+    }
+    return { main: `${mm}:${ss}`, stoppage: '' };
+  }
+
+  function getHalfLabel(half, status) {
+    if (status === 'pre')      return '';
+    if (status === 'halftime') return 'ΗΜΙΧΡΟΝΟ';
+    if (status === 'finished') return 'ΤΕΛΙΚΟ';
+    return '';
+  }
+
+  function applyTimer(elapsed, stoppageTime, half, matchStatus) {
+    const isHT = matchStatus === 'halftime';
+    const isFT = matchStatus === 'finished';
+    const halfMax = half === 1 ? 45 : 90;
+    const totalSec = Math.floor(elapsed);
+    const minutes  = Math.floor(totalSec / 60);
+    const seconds  = totalSec % 60;
+    const mm = String(minutes).padStart(2,'0');
+    const ss = String(seconds).padStart(2,'0');
+
+    const inStoppage = stoppageTime > 0 && minutes >= halfMax && !isHT && !isFT;
+
+    // Main timer — always show the time
+    document.getElementById('timerMain').textContent =
+      inStoppage ? `${halfMax}:00` : `${mm}:${ss}`;
+
+    // Simple stoppage indicator (before halfMax, live only)
+    const stopEl = document.getElementById('timerStoppage');
+    if (stoppageTime > 0 && !isHT && !isFT && !inStoppage) {
+      stopEl.textContent = `+${stoppageTime}'`;
+      stopEl.style.display = '';
+    } else {
+      stopEl.style.display = 'none';
+    }
+
+    // Blue box: stoppage elapsed OR status text
+    const stoppageBox = document.getElementById('timerStoppageBox');
+    const extraTimeEl  = document.getElementById('stoppageExtraTime');
+    const limitEl      = document.getElementById('stoppageBoxLimit');
+    const sepEl        = document.getElementById('stoppageBoxSep');
+
+    if (isHT || isFT) {
+      stoppageBox.classList.add('status-mode');
+      extraTimeEl.textContent = isHT ? 'ΗΜΙΧΡΟΝΟ' : 'ΤΕΛΙΚΟ';
+      stoppageBox.style.display = 'flex';
+    } else if (inStoppage) {
+      stoppageBox.classList.remove('status-mode');
+      sepEl.style.display = '';
+      limitEl.style.display = '';
+      const extraSec = totalSec - halfMax * 60;
+      const em = Math.floor(extraSec / 60);
+      const es = extraSec % 60;
+      extraTimeEl.textContent = `${String(em).padStart(2,'0')}:${String(es).padStart(2,'0')}`;
+      limitEl.textContent = `+${stoppageTime}'`;
+      stoppageBox.style.display = 'flex';
+    } else {
+      stoppageBox.style.display = 'none';
+      stoppageBox.classList.remove('status-mode');
+    }
+  }
+
+  function flashScore(el) {
+    el.classList.remove('flash');
+    void el.offsetWidth; // reflow
+    el.classList.add('flash');
+  }
+
+  // ─── Full state update ───
+  function applyState(st) {
+    curState = st;
+
+    // Background
+    const bg = document.getElementById('bg');
+    bg.style.backgroundImage = st.background ? `url('${st.background}')` : '';
+
+    // Competition
+    document.getElementById('compName').textContent = st.competitionName || 'ΠΡΩΤΑΘΛΗΜΑ';
+
+    // Team names
+    document.getElementById('homeName').textContent = st.homeTeam.name;
+    document.getElementById('awayName').textContent = st.awayTeam.name;
+
+    // Scores
+    const homeScoreEl = document.getElementById('homeScore');
+    const awayScoreEl = document.getElementById('awayScore');
+    if (st.homeTeam.score !== prevHomeScore) {
+      homeScoreEl.textContent = st.homeTeam.score;
+      flashScore(homeScoreEl);
+      prevHomeScore = st.homeTeam.score;
+    }
+    if (st.awayTeam.score !== prevAwayScore) {
+      awayScoreEl.textContent = st.awayTeam.score;
+      flashScore(awayScoreEl);
+      prevAwayScore = st.awayTeam.score;
+    }
+
+    // Logos
+    function setLogo(imgId, placeholderId, src) {
+      const img = document.getElementById(imgId);
+      const ph  = document.getElementById(placeholderId);
+      if (src) {
+        img.src = src;
+        img.style.display = '';
+        ph.style.display = 'none';
+      } else {
+        img.style.display = 'none';
+        ph.style.display = '';
+      }
+    }
+    setLogo('homeLogo', 'homeLogoPlaceholder', st.homeTeam.logo);
+    setLogo('awayLogo', 'awayLogoPlaceholder', st.awayTeam.logo);
+
+    // Timer
+    applyTimer(st.timer.elapsed, st.timer.stoppageTime, st.timer.half, st.matchStatus);
+
+    // Half label
+    document.getElementById('halfLabel').textContent = getHalfLabel(st.timer.half, st.matchStatus);
+
+    // Status overlay — disabled, status shown in blue timer box instead
+    document.getElementById('statusOverlay').classList.remove('show');
+
+    // Scorers — only re-render if data changed
+    const scorersKey = JSON.stringify(st.scorers);
+    if (scorersKey !== prevScorersKey) {
+      prevScorersKey = scorersKey;
+
+      function groupScorers(list) {
+        const map = new Map();
+        list.sort((a,b) => a.minute - b.minute).forEach(s => {
+          const key = s.name.trim().toLowerCase();
+          if (map.has(key)) {
+            map.get(key).minutes.push(s.minute);
+          } else {
+            map.set(key, { name: s.name, minutes: [s.minute] });
+          }
+        });
+        return [...map.values()];
+      }
+
+      const homeScorers = groupScorers(st.scorers.filter(s => s.team === 'home'));
+      const awayScorers = groupScorers(st.scorers.filter(s => s.team === 'away'));
+
+      document.getElementById('homeScorers').innerHTML = homeScorers.map(s => `
+        <div class="scorer-item">
+          <span class="scorer-minute">${s.minutes.map(m => m + "'").join(', ')}</span>
+          <span class="scorer-ball">&#x26BD;</span>
+          <span class="scorer-name">${escHtml(s.name)}</span>
+        </div>`).join('');
+
+      document.getElementById('awayScorers').innerHTML = awayScorers.map(s => `
+        <div class="scorer-item">
+          <span class="scorer-name">${escHtml(s.name)}</span>
+          <span class="scorer-ball">&#x26BD;</span>
+          <span class="scorer-minute">${s.minutes.map(m => m + "'").join(', ')}</span>
+        </div>`).join('');
+    }
+
+    // Lineup
+    const lo = document.getElementById('lineupOverlay');
+    if (st.lineup && st.lineup.visible) {
+      if (!lo.classList.contains('show')) {
+        lo.classList.remove('hiding');
+        lo.style.display = 'flex';
+        void lo.offsetWidth;
+        lo.classList.add('show');
+      }
+      document.getElementById('lineupHomeName').textContent = st.homeTeam.name;
+      document.getElementById('lineupAwayName').textContent = st.awayTeam.name;
+      const hlImg = document.getElementById('lineupHomeLogo');
+      const alImg = document.getElementById('lineupAwayLogo');
+      if (st.homeTeam.logo) { hlImg.src = st.homeTeam.logo; hlImg.style.display = ''; } else { hlImg.style.display = 'none'; }
+      if (st.awayTeam.logo) { alImg.src = st.awayTeam.logo; alImg.style.display = ''; } else { alImg.style.display = 'none'; }
+      renderLineupPlayers('lineupHomePlayers', st.lineup.home, 'home');
+      renderLineupPlayers('lineupAwayPlayers', st.lineup.away, 'away');
+      setCoach('lineupHomeCoach', 'lineupHomeCoachName', st.lineup.homeCoach);
+      setCoach('lineupAwayCoach', 'lineupAwayCoachName', st.lineup.awayCoach);
+      setSubs('lineupHomeSubs', 'lineupHomeSubsText', st.lineup.homeSubs);
+      setSubs('lineupAwaySubs', 'lineupAwaySubsText', st.lineup.awaySubs);
+      const sponsorsBar = document.getElementById('lineupSponsorsBar');
+      if (st.sponsors && st.sponsors.length) {
+        sponsorsBar.innerHTML = st.sponsors.map(sp => `<img src="${sp.path}" alt="">`).join('');
+        sponsorsBar.style.display = 'flex';
+      } else {
+        sponsorsBar.style.display = 'none';
+      }
+    } else if (lo.classList.contains('show')) {
+      lo.classList.remove('show');
+      lo.classList.add('hiding');
+      lo.addEventListener('animationend', () => {
+        lo.classList.remove('hiding');
+        lo.style.display = 'none';
+      }, { once: true });
+    }
+
+    // Sponsors
+    const track = document.getElementById('sponsorsTrack');
+    if (st.sponsors.length === 0) {
+      track.innerHTML = '';
+      track.className = 'sponsors-track';
+    } else {
+      // Duplicate for seamless scroll when many sponsors
+      const shouldScroll = st.sponsors.length > 5;
+      const items = [...st.sponsors, ...(shouldScroll ? st.sponsors : [])];
+      track.innerHTML = items.map(sp =>
+        `<img class="sponsor-logo" src="${sp.path}" alt="${escHtml(sp.name)}">`
+      ).join('');
+      track.className = 'sponsors-track' + (shouldScroll ? ' scroll' : '');
+    }
+  }
+
+  socket.on('stateUpdate', applyState);
+
+  // ─── Goal Animation ───
+  let goalTimer = null;
+  socket.on('goalAnimation', ({ team }) => {
+    const overlay = document.getElementById('goalOverlay');
+    const label   = document.getElementById('goalTeamLabel');
+    label.textContent = curState
+      ? (team === 'home' ? curState.homeTeam.name : curState.awayTeam.name)
+      : '';
+
+    // Particles
+    const pc = document.getElementById('goalParticles');
+    pc.innerHTML = '';
+    const colors = ['#38BDF8','#ffffff','#7DD3FC','#BAE6FD','#FCD34D'];
+    for (let i = 0; i < 40; i++) {
+      const p = document.createElement('div');
+      p.className = 'gp';
+      const size = 6 + Math.random() * 14;
+      const angle = Math.random() * 360;
+      const dist  = 20 + Math.random() * 45;
+      const tx = `translate(${Math.cos(angle) * dist}vw, ${Math.sin(angle) * dist}vh)`;
+      p.style.cssText = `
+        width:${size}px; height:${size}px;
+        left:${10 + Math.random()*80}%; top:${10 + Math.random()*80}%;
+        background:${colors[Math.floor(Math.random()*colors.length)]};
+        --tx:${tx};
+        animation-delay:${Math.random()*0.4}s;
+        animation-duration:${1.2 + Math.random()*1.8}s;
+      `;
+      pc.appendChild(p);
+    }
+
+    overlay.classList.remove('show');
+    void overlay.offsetWidth;
+    overlay.classList.add('show');
+    clearTimeout(goalTimer);
+    goalTimer = setTimeout(() => overlay.classList.remove('show'), 15200);
+  });
+
+  // ─── Substitution ───
+  let subTimer = null;
+  const subQueue = [];
+  let subShowing = false;
+
+  socket.on('substitution', (data) => {
+    subQueue.push(data);
+    if (!subShowing) showNextSub();
+  });
+
+  function showNextSub() {
+    if (!subQueue.length) { subShowing = false; return; }
+    subShowing = true;
+    const { team, playerIn, playerOut, minute } = subQueue.shift();
+
+    const el        = document.getElementById('subOverlay');
+    const teamLabel = curState && team === 'home' ? curState.homeTeam.name : curState ? curState.awayTeam.name : '';
+    document.getElementById('subTeamLabel').textContent    = teamLabel;
+    document.getElementById('subMinuteLabel').textContent  = minute + "'";
+    document.getElementById('subPlayerInLabel').textContent  = playerIn.toUpperCase();
+    document.getElementById('subPlayerOutLabel').textContent = playerOut.toUpperCase();
+
+    el.classList.remove('hiding', 'show');
+    // force re-trigger of row animations too
+    el.querySelectorAll('.sub-row').forEach(r => { r.style.animation = 'none'; void r.offsetWidth; r.style.animation = ''; });
+    void el.offsetWidth;
+    el.classList.add('show');
+
+    clearTimeout(subTimer);
+    subTimer = setTimeout(() => {
+      el.classList.remove('show');
+      el.classList.add('hiding');
+      el.addEventListener('animationend', () => {
+        el.classList.remove('hiding');
+        showNextSub();
+      }, { once: true });
+    }, 7000);
+  }
+
+  // ─── Lineup render ───
+  function setSubs(wrapperId, textId, subs) {
+    const wrap = document.getElementById(wrapperId);
+    const text = document.getElementById(textId);
+    if (subs && subs.trim()) {
+      text.textContent = subs.trim();
+      wrap.style.display = '';
+    } else {
+      wrap.style.display = 'none';
+    }
+  }
+
+  function setCoach(wrapperId, nameId, coach) {
+    const wrap = document.getElementById(wrapperId);
+    const name = document.getElementById(nameId);
+    if (coach && coach.trim()) {
+      name.textContent = coach.trim();
+      wrap.style.display = '';
+    } else {
+      wrap.style.display = 'none';
+    }
+  }
+
+  function renderLineupPlayers(elId, players, side) {
+    const el = document.getElementById(elId);
+    const filtered = (players || []).filter(p => p.name || p.number);
+    el.innerHTML = filtered.map((p, i) => `
+      <div class="lineup-player" style="animation-delay:${i * 0.07}s">
+        <span class="player-num">${escHtml(String(p.number || ''))}</span>
+        <span class="player-name-lp">${escHtml(p.name || '')}</span>
+      </div>`).join('');
+  }
+
+  socket.on('timerTick', (t) => {
+    if (!curState) return;
+    curState.timer.elapsed      = t.elapsed;
+    curState.timer.running      = t.running;
+    curState.timer.stoppageTime = t.stoppageTime;
+    curState.timer.half         = t.half;
+    applyTimer(t.elapsed, t.stoppageTime, t.half, curState.matchStatus);
+  });
+
+  function escHtml(str) {
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // Fullscreen
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(()=>{});
+    } else {
+      document.exitFullscreen();
+    }
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'F11' || (e.key === 'f' && e.ctrlKey)) {
+      e.preventDefault();
+      toggleFullscreen();
+    }
+  });
+</script>
+</body>
+</html>

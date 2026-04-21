@@ -1,0 +1,14 @@
+{
+  "name": "football-scoreboard",
+  "version": "1.0.0",
+  "description": "Football scoreboard for stadium giant screen",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "multer": "^1.4.5-lts.1",
+    "socket.io": "^4.7.4"
+  }
+}

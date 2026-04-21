@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#fff" stroke="#222" stroke-width="3"/>
+  <!-- Pentagon center -->
+  <polygon points="50,28 64,39 59,56 41,56 36,39" fill="#111"/>
+  <!-- Side panels -->
+  <polygon points="50,28 36,39 22,32 24,16 38,10" fill="#111"/>
+  <polygon points="50,28 64,39 78,32 76,16 62,10" fill="#111"/>
+  <polygon points="59,56 64,39 78,32 88,44 80,58" fill="#111"/>
+  <polygon points="41,56 36,39 22,32 12,44 20,58" fill="#111"/>
+  <polygon points="41,56 20,58 24,74 38,78 50,68" fill="#111"/>
+  <polygon points="59,56 80,58 76,74 62,78 50,68" fill="#111"/>
+</svg>

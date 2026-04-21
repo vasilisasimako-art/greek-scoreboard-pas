@@ -1,0 +1,1521 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>Scoreboard Admin</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    @font-face { font-family: 'Zona Pro'; src: url('/fonts/zonapro-thin.otf') format('opentype'); font-weight: 100; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Zona Pro'; src: url('/fonts/zonapro-light.otf') format('opentype'); font-weight: 300; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Zona Pro'; src: url('/fonts/zonapro-regular.otf') format('opentype'); font-weight: 400; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Zona Pro'; src: url('/fonts/zonapro-semibold.otf') format('opentype'); font-weight: 600; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Zona Pro'; src: url('/fonts/zonapro-bold.otf') format('opentype'); font-weight: 700; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Zona Pro'; src: url('/fonts/zonapro-extrabold.otf') format('opentype'); font-weight: 800; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Zona Pro'; src: url('/fonts/zonapro-black.otf') format('opentype'); font-weight: 900; font-style: normal; font-display: swap; }
+
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg:       #0b1120;
+      --surface:  #131d30;
+      --surface2: #1a2540;
+      --border:   #1f2f4a;
+      --border2:  #263650;
+      --muted:    #3d5272;
+      --text:     #e8f0fe;
+      --subtext:  #6b85aa;
+      --accent:   #38BDF8;
+      --accent-d: #0ea5e9;
+      --green:    #22c55e;
+      --green-d:  #16a34a;
+      --red:      #ef4444;
+      --red-d:    #dc2626;
+      --yellow:   #fbbf24;
+      --orange:   #f97316;
+      --radius:   10px;
+      --radius-sm: 7px;
+    }
+
+    html, body {
+      height: 100%;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Zona Pro', system-ui, sans-serif;
+      font-size: 14px;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ═══════════════════════════════════════
+       HEADER
+    ═══════════════════════════════════════ */
+    .header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 16px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(10px);
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .brand {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--accent);
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .brand span { color: var(--text); opacity: 0.5; }
+
+    .live-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface2);
+      border: 1px solid var(--border2);
+      border-radius: 8px;
+      padding: 5px 12px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .live-bar .team-name {
+      max-width: 80px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12px;
+      color: var(--subtext);
+    }
+    @media (max-width: 480px) {
+      .live-bar .team-name { display: none; }
+      .brand span { display: none; }
+    }
+
+    .live-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+    }
+    .live-dot.running {
+      background: var(--green);
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(34,197,94,0.5); }
+      50% { opacity: 0.7; box-shadow: 0 0 0 4px rgba(34,197,94,0); }
+    }
+
+    .live-score-num { color: #fff; }
+    .live-sep { color: var(--muted); margin: 0 2px; }
+    .live-timer { color: var(--accent); min-width: 50px; text-align: center; font-variant-numeric: tabular-nums; }
+
+    .btn-display {
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-family: 'Zona Pro', sans-serif;
+      transition: background 0.15s;
+    }
+    .btn-display:hover { background: var(--accent-d); }
+
+    /* ═══════════════════════════════════════
+       LAYOUT
+    ═══════════════════════════════════════ */
+    .app-layout {
+      display: flex;
+      height: calc(100vh - 56px);
+      overflow: hidden;
+    }
+
+    /* ═══════════════════════════════════════
+       SIDEBAR (desktop only)
+    ═══════════════════════════════════════ */
+    .sidebar {
+      width: 200px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 12px 10px;
+      gap: 4px;
+      overflow-y: auto;
+    }
+
+    .sidebar-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 6px 10px 4px;
+      margin-top: 4px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: none;
+      background: none;
+      color: var(--subtext);
+      font-family: 'Zona Pro', sans-serif;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+      width: 100%;
+      text-align: left;
+    }
+    .nav-item:hover { background: var(--surface2); color: var(--text); }
+    .nav-item.active {
+      background: rgba(56,189,248,0.12);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .nav-icon {
+      font-size: 18px;
+      width: 22px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    /* ═══════════════════════════════════════
+       MAIN CONTENT
+    ═══════════════════════════════════════ */
+    .main-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+    }
+
+    .tab-panel { display: none; flex-direction: column; gap: 16px; }
+    .tab-panel.active { display: flex; }
+
+    /* ═══════════════════════════════════════
+       BOTTOM NAV (mobile only)
+    ═══════════════════════════════════════ */
+    .bottom-nav {
+      display: none;
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      z-index: 100;
+      padding: 4px 0 env(safe-area-inset-bottom, 4px);
+    }
+    .bottom-nav-inner {
+      display: flex;
+      justify-content: space-around;
+    }
+    .bnav-item {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      padding: 6px 4px;
+      border: none;
+      background: none;
+      color: var(--subtext);
+      font-family: 'Zona Pro', sans-serif;
+      font-size: 10px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: color 0.15s;
+      min-height: 52px;
+      justify-content: center;
+    }
+    .bnav-item.active { color: var(--accent); }
+    .bnav-icon { font-size: 20px; line-height: 1; }
+
+    @media (max-width: 767px) {
+      .sidebar { display: none; }
+      .bottom-nav { display: block; }
+      .main-content {
+        padding: 14px 12px;
+        padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+      }
+    }
+
+    /* ═══════════════════════════════════════
+       CARDS
+    ═══════════════════════════════════════ */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 12px 16px;
+      background: rgba(255,255,255,0.03);
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--subtext);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-body { padding: 16px; }
+
+    /* ═══════════════════════════════════════
+       SCORE SECTION
+    ═══════════════════════════════════════ */
+    .score-grid {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .score-team {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .score-team-name {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--subtext);
+      text-align: center;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .score-num-big {
+      font-size: 64px;
+      font-weight: 900;
+      line-height: 1;
+      color: #fff;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
+    .score-vs {
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--border2);
+      text-align: center;
+    }
+
+    .score-btns {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 100%;
+    }
+
+    /* ═══════════════════════════════════════
+       TIMER SECTION
+    ═══════════════════════════════════════ */
+    .timer-display {
+      text-align: center;
+      padding: 16px 0 8px;
+      font-size: 56px;
+      font-weight: 900;
+      letter-spacing: -0.01em;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+    .timer-display .stoppage-part {
+      color: var(--orange);
+      font-size: 40px;
+    }
+
+    /* ═══════════════════════════════════════
+       BUTTONS
+    ═══════════════════════════════════════ */
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: filter 0.15s, transform 0.1s;
+      white-space: nowrap;
+      font-family: 'Zona Pro', sans-serif;
+      min-height: 44px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn:hover:not(:disabled) { filter: brightness(1.1); }
+    .btn:active:not(:disabled) { transform: scale(0.97); filter: brightness(0.92); }
+    .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .btn-goal {
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      color: #fff;
+      font-size: 18px;
+      font-weight: 800;
+      min-height: 60px;
+      border-radius: 10px;
+      letter-spacing: 0.02em;
+      box-shadow: 0 4px 16px rgba(34,197,94,0.3);
+    }
+    .btn-minus {
+      background: var(--surface2);
+      color: var(--red);
+      border: 1px solid var(--border2);
+      font-size: 13px;
+      min-height: 36px;
+    }
+
+    .btn-start  { background: var(--green);  color: #fff; }
+    .btn-pause  { background: var(--yellow); color: #000; }
+    .btn-ghost  { background: var(--surface2); color: var(--text); border: 1px solid var(--border2); }
+    .btn-accent { background: var(--accent); color: #000; font-weight: 700; }
+    .btn-red    { background: var(--red);    color: #fff; }
+    .btn-blue   { background: #2563eb;       color: #fff; }
+    .btn-orange { background: var(--orange); color: #fff; }
+    .btn-surface{ background: var(--surface2); color: var(--text); border: 1px solid var(--border2); }
+
+    .btn-goal-anim {
+      background: linear-gradient(135deg, #1d4ed8, #2563eb);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 800;
+      min-height: 54px;
+      border-radius: 10px;
+      box-shadow: 0 4px 14px rgba(37,99,235,0.35);
+    }
+
+    .btn-lg { font-size: 16px; min-height: 48px; }
+    .btn-sm { font-size: 12px; min-height: 36px; padding: 6px 12px; }
+    .btn-xs { font-size: 11px; min-height: 30px; padding: 4px 10px; }
+
+    .btn-half {
+      background: var(--surface2);
+      color: var(--subtext);
+      border: 1px solid var(--border2);
+      font-weight: 600;
+      font-size: 13px;
+      min-height: 42px;
+    }
+    .btn-half.active-half {
+      background: rgba(56,189,248,0.12);
+      color: var(--accent);
+      border-color: rgba(56,189,248,0.4);
+    }
+
+    /* ═══════════════════════════════════════
+       FORMS
+    ═══════════════════════════════════════ */
+    label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--subtext);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 5px;
+    }
+    input[type="text"],
+    input[type="number"],
+    select,
+    textarea {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border2);
+      color: var(--text);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      font-size: 14px;
+      font-family: 'Zona Pro', sans-serif;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      min-height: 44px;
+    }
+    input[type="text"]:focus,
+    input[type="number"]:focus,
+    select:focus,
+    textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(56,189,248,0.12);
+    }
+    textarea { resize: vertical; min-height: 80px; }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .form-group { display: flex; flex-direction: column; }
+    .form-group.full { grid-column: 1 / -1; }
+
+    /* ═══════════════════════════════════════
+       UPLOAD
+    ═══════════════════════════════════════ */
+    .upload-zone {
+      border: 2px dashed var(--border2);
+      border-radius: var(--radius);
+      padding: 20px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+    }
+    .upload-zone:hover { border-color: var(--accent); background: rgba(56,189,248,0.04); }
+    .upload-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+    .upload-icon { font-size: 24px; margin-bottom: 6px; }
+    .upload-label { font-size: 12px; color: var(--subtext); line-height: 1.4; }
+
+    .preview-img {
+      width: 72px;
+      height: 72px;
+      object-fit: contain;
+      border-radius: 6px;
+      border: 1px solid var(--border2);
+      background: var(--bg);
+    }
+    .preview-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    /* ═══════════════════════════════════════
+       SECTION TITLE
+    ═══════════════════════════════════════ */
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--subtext);
+      text-transform: uppercase;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+
+    /* ═══════════════════════════════════════
+       SCORERS
+    ═══════════════════════════════════════ */
+    .scorer-list { display: flex; flex-direction: column; gap: 6px; }
+    .scorer-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 9px 12px;
+    }
+    .badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      flex-shrink: 0;
+    }
+    .badge-home { background: #1d4ed8; color: #fff; }
+    .badge-away { background: #991b1b; color: #fff; }
+    .scorer-row-name { flex: 1; font-size: 13px; font-weight: 600; }
+    .scorer-row-min  { font-size: 12px; color: var(--yellow); flex-shrink: 0; font-weight: 700; }
+
+    /* ═══════════════════════════════════════
+       SPONSORS
+    ═══════════════════════════════════════ */
+    .sponsor-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      gap: 12px;
+    }
+    .sponsor-card {
+      background: var(--bg);
+      border: 1px solid var(--border2);
+      border-radius: var(--radius);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      cursor: grab;
+      user-select: none;
+      transition: box-shadow 0.15s, opacity 0.15s, border-color 0.15s;
+    }
+    .sponsor-card:active { cursor: grabbing; }
+    .sponsor-card.dragging { opacity: 0.25; border-color: var(--accent); }
+    .sponsor-card.drag-over { box-shadow: -3px 0 0 0 var(--accent); }
+    .drag-handle { font-size: 16px; color: var(--muted); letter-spacing: -1px; }
+    .sponsor-card img {
+      width: 100%;
+      height: 64px;
+      object-fit: contain;
+      pointer-events: none;
+    }
+    .sponsor-card-name {
+      font-size: 10px;
+      color: var(--subtext);
+      text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      width: 100%;
+    }
+
+    /* ═══════════════════════════════════════
+       STOPPAGE DISPLAY
+    ═══════════════════════════════════════ */
+    .stoppage-display {
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--orange);
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ═══════════════════════════════════════
+       GRID HELPERS
+    ═══════════════════════════════════════ */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .grid-3c { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
+
+    /* ═══════════════════════════════════════
+       TOAST
+    ═══════════════════════════════════════ */
+    #toast {
+      position: fixed;
+      bottom: 80px;
+      left: 50%;
+      transform: translateX(-50%) translateY(10px);
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--border2);
+      border-radius: 20px;
+      padding: 10px 20px;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 999;
+      opacity: 0;
+      transition: opacity 0.25s, transform 0.25s;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    @media (min-width: 768px) { #toast { bottom: 24px; } }
+
+    /* ═══════════════════════════════════════
+       SCROLLBAR
+    ═══════════════════════════════════════ */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+    /* ═══════════════════════════════════════
+       DIVIDER
+    ═══════════════════════════════════════ */
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 4px 0;
+    }
+
+    /* ═══════════════════════════════════════
+       LINEUP
+    ═══════════════════════════════════════ */
+    .lineup-player-row {
+      display: grid;
+      grid-template-columns: 52px 1fr;
+      gap: 6px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════
+     HEADER
+══════════════════════════════ -->
+<header class="header">
+  <div class="header-left">
+    <div class="brand">⚽ <span>SCOREBOARD</span></div>
+    <div class="live-bar">
+      <div class="live-dot" id="liveDot"></div>
+      <span class="team-name" id="liveHome">ΟΜΑΔΑ Α</span>
+      <strong class="live-score-num" id="liveHomeScore">0</strong>
+      <span class="live-sep">:</span>
+      <strong class="live-score-num" id="liveAwayScore">0</strong>
+      <span class="team-name" id="liveAway">ΟΜΑΔΑ Β</span>
+      <span class="live-timer" id="liveTimer">00:00</span>
+    </div>
+  </div>
+  <a class="btn-display" href="/display.html" target="_blank">📺 Display</a>
+</header>
+
+<!-- ══════════════════════════════
+     APP LAYOUT
+══════════════════════════════ -->
+<div class="app-layout">
+
+  <!-- SIDEBAR (desktop) -->
+  <nav class="sidebar">
+    <div class="sidebar-label">Ελεγχος</div>
+    <button class="nav-item active" data-tab-btn onclick="showTab('match', this)">
+      <span class="nav-icon">⚽</span> Αγώνας
+    </button>
+    <button class="nav-item" data-tab-btn onclick="showTab('scorers', this)">
+      <span class="nav-icon">📋</span> Σκόρερ
+    </button>
+    <div class="divider"></div>
+    <div class="sidebar-label">Διαμόρφωση</div>
+    <button class="nav-item" data-tab-btn onclick="showTab('setup', this)">
+      <span class="nav-icon">⚙️</span> Ρυθμίσεις
+    </button>
+    <button class="nav-item" data-tab-btn onclick="showTab('sponsors', this)">
+      <span class="nav-icon">🏢</span> Χορηγοί
+    </button>
+    <button class="nav-item" data-tab-btn onclick="showTab('lineup', this)">
+      <span class="nav-icon">📝</span> 11άδες
+    </button>
+  </nav>
+
+  <!-- MAIN -->
+  <main class="main-content">
+
+    <!-- ══════ TAB: ΑΓΩΝΑΣ ══════ -->
+    <div class="tab-panel active" id="tab-match">
+
+      <!-- Score -->
+      <div class="card">
+        <div class="card-header">⚽ Σκορ Αγώνα</div>
+        <div class="card-body">
+          <div class="score-grid">
+            <!-- Home -->
+            <div class="score-team">
+              <div class="score-team-name" id="scoreHomeName">ΟΜΑΔΑ Α</div>
+              <div class="score-num-big" id="scoreHomeNum">0</div>
+              <div class="score-btns">
+                <button class="btn btn-goal" onclick="changeScore('home', 1)">+1 ΓΚΟΛ</button>
+                <button class="btn btn-minus" onclick="changeScore('home', -1)">&#8722;1</button>
+              </div>
+            </div>
+            <!-- Sep -->
+            <div class="score-vs">:</div>
+            <!-- Away -->
+            <div class="score-team">
+              <div class="score-team-name" id="scoreAwayName">ΟΜΑΔΑ Β</div>
+              <div class="score-num-big" id="scoreAwayNum">0</div>
+              <div class="score-btns">
+                <button class="btn btn-goal" onclick="changeScore('away', 1)">+1 ΓΚΟΛ</button>
+                <button class="btn btn-minus" onclick="changeScore('away', -1)">&#8722;1</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Goal animation -->
+          <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
+            <div style="font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--subtext);margin-bottom:10px">🎉 Animation Γκολ</div>
+            <div class="grid-2">
+              <button class="btn btn-goal-anim" onclick="triggerGoal('home')">🏟️ ΓΚΟΛ! <small style="font-size:11px;opacity:0.7">Γηπεδούχος</small></button>
+              <button class="btn btn-goal-anim" onclick="triggerGoal('away')">✈️ ΓΚΟΛ! <small style="font-size:11px;opacity:0.7">Φιλοξ.</small></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Timer -->
+      <div class="card">
+        <div class="card-header">⏱ Χρονόμετρο</div>
+        <div class="card-body" style="display:flex;flex-direction:column;gap:14px">
+
+          <!-- Display -->
+          <div class="timer-display">
+            <span id="adminTimerMain">00:00</span><span class="stoppage-part" id="adminTimerStoppage"></span>
+          </div>
+
+          <!-- Start / Pause / Reset -->
+          <div class="grid-3">
+            <button class="btn btn-start btn-lg" id="btnStartPause" onclick="timerStartPause()" style="grid-column:1/3">▶ Εκκίνηση</button>
+            <button class="btn btn-ghost btn-lg" onclick="timerReset()">↺ Reset</button>
+          </div>
+
+          <!-- Half -->
+          <div>
+            <label>Ημίχρονο</label>
+            <div class="grid-2">
+              <button class="btn btn-half" id="btnHalf1" onclick="setHalf(1)">Α' Ημίχρονο</button>
+              <button class="btn btn-half" id="btnHalf2" onclick="setHalf(2)">Β' Ημίχρονο</button>
+            </div>
+          </div>
+
+          <!-- Set time -->
+          <div>
+            <label>Ορισμός Χρόνου</label>
+            <div class="grid-3c">
+              <div class="form-group">
+                <label>Λεπτά</label>
+                <input type="number" id="setMin" min="0" max="120" value="0" placeholder="00">
+              </div>
+              <div class="form-group">
+                <label>Δευτερόλεπτα</label>
+                <input type="number" id="setSec" min="0" max="59" value="0" placeholder="00">
+              </div>
+              <button class="btn btn-accent" onclick="setTimerManual()">Ορισμός</button>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+              <button class="btn btn-surface btn-xs" onclick="quickSet(0)">0:00</button>
+              <button class="btn btn-surface btn-xs" onclick="quickSet(45*60)">45:00</button>
+              <button class="btn btn-surface btn-xs" onclick="quickSet(90*60)">90:00</button>
+            </div>
+          </div>
+
+          <!-- Stoppage -->
+          <div>
+            <label>Καθυστερήσεις (λεπτά)</label>
+            <div style="display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center">
+              <div class="stoppage-display">+<span id="stoppageVal">0</span>'</div>
+              <button class="btn btn-orange btn-lg" onclick="changeStoppage(1)" style="min-width:52px">+1'</button>
+              <button class="btn btn-ghost btn-lg"  onclick="changeStoppage(-1)" style="min-width:52px">−1'</button>
+            </div>
+            <button class="btn btn-surface btn-sm" style="width:100%;margin-top:8px" onclick="changeStoppage(0, true)">Μηδενισμός Καθυστέρησης</button>
+          </div>
+
+          <!-- Status -->
+          <div>
+            <label>Κατάσταση Αγώνα</label>
+            <div class="grid-2">
+              <button class="btn btn-ghost btn-sm" onclick="setStatus('halftime')">⏸ Ημίχρονο</button>
+              <button class="btn btn-ghost btn-sm" onclick="setStatus('finished')">🏁 Τέλος</button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Substitution -->
+      <div class="card">
+        <div class="card-header">🔄 Αλλαγή Παίκτη</div>
+        <div class="card-body" style="display:flex;flex-direction:column;gap:10px">
+          <div class="grid-2">
+            <button class="btn btn-ghost" id="subTeamHome" onclick="selectSubTeam('home',this)">🏠 Γηπεδούχος</button>
+            <button class="btn btn-ghost" id="subTeamAway" onclick="selectSubTeam('away',this)">✈️ Φιλοξενούμενος</button>
+          </div>
+          <div class="form-group">
+            <label>⬇️ Βγαίνει (11άδα)</label>
+            <select id="subPlayerOut"><option value="">— Επιλογή παίκτη —</option></select>
+          </div>
+          <div class="form-group">
+            <label>⬆️ Μπαίνει (Πάγκος)</label>
+            <select id="subPlayerIn"><option value="">— Επιλογή παίκτη —</option></select>
+          </div>
+          <button class="btn btn-accent btn-lg" onclick="triggerSubstitution()">🔄 Εμφάνιση Αλλαγής</button>
+        </div>
+      </div>
+
+    </div><!-- /tab-match -->
+
+    <!-- ══════ TAB: ΡΥΘΜΙΣΕΙΣ ══════ -->
+    <div class="tab-panel" id="tab-setup">
+
+      <!-- Competition -->
+      <div class="card">
+        <div class="card-header">🏆 Στοιχεία Αγώνα</div>
+        <div class="card-body" style="display:flex;flex-direction:column;gap:12px">
+          <div class="form-group">
+            <label>Τίτλος / Πρωτάθλημα</label>
+            <input type="text" id="inputComp" placeholder="π.χ. SUPER LEAGUE 1 · ΑΓΩΝΙΣΤΙΚΗ 25η">
+          </div>
+          <button class="btn btn-accent" onclick="saveSettings()">✓ Αποθήκευση</button>
+        </div>
+      </div>
+
+      <!-- Home team -->
+      <div class="card">
+        <div class="card-header">🏠 Γηπεδούχος</div>
+        <div class="card-body" style="display:flex;flex-direction:column;gap:12px">
+          <div class="form-group">
+            <label>Όνομα Ομάδας</label>
+            <input type="text" id="inputHome" placeholder="π.χ. ΠΑΣ ΓΙΑΝΝΙΝΑ">
+          </div>
+          <div>
+            <label>Λογότυπο</label>
+            <div class="upload-zone">
+              <input type="file" accept="image/*" onchange="uploadFile('home-logo', this)">
+              <div class="upload-icon">📷</div>
+              <div class="upload-label">Κλικ για επιλογή εικόνας (PNG, SVG, JPG)</div>
+            </div>
+            <div class="preview-row" id="homeLogoPreviewRow" style="display:none">
+              <img class="preview-img" id="homeLogoPreview" src="" alt="">
+              <button class="btn btn-red btn-xs" onclick="removeLogo('home-logo')">✕ Αφαίρεση</button>
+            </div>
+          </div>
+          <button class="btn btn-accent" onclick="saveSettings()">✓ Αποθήκευση</button>
+        </div>
+      </div>
+
+      <!-- Away team -->
+      <div class="card">
+        <div class="card-header">✈️ Φιλοξενούμενος</div>
+        <div class="card-body" style="display:flex;flex-direction:column;gap:12px">
+          <div class="form-group">
+            <label>Όνομα Ομάδας</label>
+            <input type="text" id="inputAway" placeholder="π.χ. ΟΛΥΜΠΙΑΚΟΣ">
+          </div>
+          <div>
+            <label>Λογότυπο</label>
+            <div class="upload-zone">
+              <input type="file" accept="image/*" onchange="uploadFile('away-logo', this)">
+              <div class="upload-icon">📷</div>
+              <div class="upload-label">Κλικ για επιλογή εικόνας (PNG, SVG, JPG)</div>
+            </div>
+            <div class="preview-row" id="awayLogoPreviewRow" style="display:none">
+              <img class="preview-img" id="awayLogoPreview" src="" alt="">
+              <button class="btn btn-red btn-xs" onclick="removeLogo('away-logo')">✕ Αφαίρεση</button>
+            </div>
+          </div>
+          <button class="btn btn-accent" onclick="saveSettings()">✓ Αποθήκευση</button>
+        </div>
+      </div>
+
+      <!-- Background -->
+      <div class="card">
+        <div class="card-header">🌅 Φόντο Display</div>
+        <div class="card-body">
+          <label>Εικόνα Φόντου</label>
+          <div class="upload-zone">
+            <input type="file" accept="image/*,video/*" onchange="uploadFile('background', this)">
+            <div class="upload-icon">🌄</div>
+            <div class="upload-label">Κλικ για επιλογή φόντου (JPG, PNG, WebP)</div>
+          </div>
+          <div class="preview-row" id="bgPreviewRow" style="display:none">
+            <img class="preview-img" id="bgPreview" src="" alt="" style="width:120px;height:68px;object-fit:cover">
+            <button class="btn btn-red btn-xs" onclick="removeLogo('background')">✕ Αφαίρεση</button>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /tab-setup -->
+
+    <!-- ══════ TAB: ΣΚΟΡΕΡ ══════ -->
+    <div class="tab-panel" id="tab-scorers">
+
+      <div class="card">
+        <div class="card-header">➕ Προσθήκη Σκόρερ</div>
+        <div class="card-body" style="display:flex;flex-direction:column;gap:10px">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Ομάδα</label>
+              <select id="scorerTeam">
+                <option value="home">Γηπεδούχος</option>
+                <option value="away">Φιλοξενούμενος</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Λεπτό</label>
+              <input type="number" id="scorerMinute" min="1" max="120" placeholder="π.χ. 45">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Όνομα Παίκτη</label>
+            <input type="text" id="scorerName" placeholder="π.χ. Ν. Παπαδόπουλος">
+          </div>
+          <button class="btn btn-accent btn-lg" onclick="addScorer()">⚽ Προσθήκη Σκόρερ</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">📋 Λίστα Σκόρερ</div>
+        <div class="card-body">
+          <div class="scorer-list" id="scorerList">
+            <div style="text-align:center;color:var(--subtext);padding:24px;font-size:13px">
+              Δεν υπάρχουν σκόρερ ακόμα
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /tab-scorers -->
+
+    <!-- ══════ TAB: ΧΟΡΗΓΟΙ ══════ -->
+    <div class="tab-panel" id="tab-sponsors">
+
+      <div class="card">
+        <div class="card-header">➕ Προσθήκη Χορηγού</div>
+        <div class="card-body">
+          <label>Λογότυπο Χορηγού</label>
+          <div class="upload-zone">
+            <input type="file" accept="image/*" onchange="uploadFile('sponsor', this)">
+            <div class="upload-icon">💼</div>
+            <div class="upload-label">Κλικ για επιλογή λογοτύπου (PNG, SVG, JPG)<br><small>Μπορείτε να προσθέσετε πολλούς χορηγούς</small></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">📋 Χορηγοί <span style="font-size:10px;color:var(--muted);font-weight:400;text-transform:none;letter-spacing:0">— drag για αλλαγή σειράς</span></div>
+        <div class="card-body">
+          <div class="sponsor-grid" id="sponsorGrid">
+            <div style="grid-column:1/-1;text-align:center;color:var(--subtext);padding:24px;font-size:13px">
+              Δεν υπάρχουν χορηγοί ακόμα
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /tab-sponsors -->
+
+    <!-- ══════ TAB: 11ΑΔΕΣ ══════ -->
+    <div class="tab-panel" id="tab-lineup">
+
+      <div class="card">
+        <div class="card-header">📺 Εμφάνιση στη Γιγαντοοθόνη</div>
+        <div class="card-body">
+          <div class="grid-2">
+            <button class="btn btn-goal btn-lg" onclick="api('POST','/api/lineup/show').then(()=>toast('Εμφάνιση 11άδων!'))">▶ Reveal 11άδες</button>
+            <button class="btn btn-red  btn-lg" onclick="api('POST','/api/lineup/hide').then(()=>toast('Απόκρυψη'))">■ Απόκρυψη</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">✍ Καταχώριση Παικτών</div>
+        <div class="card-body">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+
+            <!-- Home -->
+            <div>
+              <div class="section-title" id="lineupHomeLabel">🏠 Γηπεδούχος</div>
+              <div id="homeLineupRows" style="display:flex;flex-direction:column;gap:6px"></div>
+              <div style="margin-top:12px">
+                <label>Coach</label>
+                <input type="text" id="homeCoachInput" placeholder="Όνομα προπονητή">
+              </div>
+              <div style="margin-top:10px">
+                <label>Αναπληρωματικοί</label>
+                <textarea id="homeSubsInput" rows="3" placeholder="Ελεύθερο κείμενο..."></textarea>
+              </div>
+            </div>
+
+            <!-- Away -->
+            <div>
+              <div class="section-title" id="lineupAwayLabel">✈️ Φιλοξενούμενος</div>
+              <div id="awayLineupRows" style="display:flex;flex-direction:column;gap:6px"></div>
+              <div style="margin-top:12px">
+                <label>Coach</label>
+                <input type="text" id="awayCoachInput" placeholder="Όνομα προπονητή">
+              </div>
+              <div style="margin-top:10px">
+                <label>Αναπληρωματικοί</label>
+                <textarea id="awaySubsInput" rows="3" placeholder="Ελεύθερο κείμενο..."></textarea>
+              </div>
+            </div>
+
+          </div>
+          <button class="btn btn-accent btn-lg" style="width:100%;margin-top:16px" onclick="saveLineup()">✓ Αποθήκευση 11άδων</button>
+        </div>
+      </div>
+
+    </div><!-- /tab-lineup -->
+
+  </main>
+</div><!-- /app-layout -->
+
+<!-- BOTTOM NAV (mobile) -->
+<nav class="bottom-nav">
+  <div class="bottom-nav-inner">
+    <button class="bnav-item active" data-tab-btn onclick="showTab('match', this)">
+      <span class="bnav-icon">⚽</span>Αγώνας
+    </button>
+    <button class="bnav-item" data-tab-btn onclick="showTab('scorers', this)">
+      <span class="bnav-icon">📋</span>Σκόρερ
+    </button>
+    <button class="bnav-item" data-tab-btn onclick="showTab('setup', this)">
+      <span class="bnav-icon">⚙️</span>Ρυθμίσεις
+    </button>
+    <button class="bnav-item" data-tab-btn onclick="showTab('sponsors', this)">
+      <span class="bnav-icon">🏢</span>Χορηγοί
+    </button>
+    <button class="bnav-item" data-tab-btn onclick="showTab('lineup', this)">
+      <span class="bnav-icon">📝</span>11άδες
+    </button>
+  </div>
+</nav>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+  const socket = io();
+  let curState = null;
+
+  // ─── Socket ───
+  socket.on('stateUpdate', st => {
+    curState = st;
+    applyState(st);
+  });
+
+  socket.on('timerTick', t => {
+    if (!curState) return;
+    curState.timer = { ...curState.timer, ...t };
+    renderTimerAdmin(t.elapsed, t.stoppageTime);
+    renderTopbarTimer(t.elapsed, t.stoppageTime);
+    const dot = document.getElementById('liveDot');
+    dot.classList.toggle('running', t.running);
+    const btn = document.getElementById('btnStartPause');
+    btn.textContent = t.running ? '⏸ Παύση' : '▶ Εκκίνηση';
+    btn.className = t.running ? 'btn btn-pause btn-lg' : 'btn btn-start btn-lg';
+    btn.style.gridColumn = '1 / 3';
+  });
+
+  // ─── Apply full state ───
+  function applyState(st) {
+    document.getElementById('liveHome').textContent      = st.homeTeam.name;
+    document.getElementById('liveAway').textContent      = st.awayTeam.name;
+    document.getElementById('liveHomeScore').textContent = st.homeTeam.score;
+    document.getElementById('liveAwayScore').textContent = st.awayTeam.score;
+    renderTopbarTimer(st.timer.elapsed, st.timer.stoppageTime);
+    document.getElementById('liveDot').classList.toggle('running', st.timer.running);
+
+    document.getElementById('scoreHomeName').textContent = st.homeTeam.name;
+    document.getElementById('scoreAwayName').textContent = st.awayTeam.name;
+    document.getElementById('scoreHomeNum').textContent  = st.homeTeam.score;
+    document.getElementById('scoreAwayNum').textContent  = st.awayTeam.score;
+
+    renderTimerAdmin(st.timer.elapsed, st.timer.stoppageTime);
+    document.getElementById('stoppageVal').textContent = st.timer.stoppageTime;
+
+    const btn = document.getElementById('btnStartPause');
+    btn.textContent = st.timer.running ? '⏸ Παύση' : '▶ Εκκίνηση';
+    btn.className = st.timer.running ? 'btn btn-pause btn-lg' : 'btn btn-start btn-lg';
+    btn.style.gridColumn = '1 / 3';
+
+    document.getElementById('btnHalf1').classList.toggle('active-half', st.timer.half === 1);
+    document.getElementById('btnHalf2').classList.toggle('active-half', st.timer.half === 2);
+
+    document.getElementById('inputComp').value = st.competitionName || '';
+    document.getElementById('inputHome').value = st.homeTeam.name;
+    document.getElementById('inputAway').value = st.awayTeam.name;
+
+    setLogoPreview('homeLogoPreview', 'homeLogoPreviewRow', st.homeTeam.logo);
+    setLogoPreview('awayLogoPreview', 'awayLogoPreviewRow', st.awayTeam.logo);
+    setLogoPreview('bgPreview',       'bgPreviewRow',       st.background);
+
+    renderScorers(st.scorers, st.homeTeam.name, st.awayTeam.name);
+    renderSponsors(st.sponsors);
+  }
+
+  // ─── Timer formatting ───
+  function fmtTime(elapsed) {
+    const s = Math.floor(elapsed);
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+  }
+
+  function renderTimerAdmin(elapsed, stoppage) {
+    const halfMax = (curState && curState.timer.half === 2) ? 90 : 45;
+    const minutes = Math.floor(elapsed / 60);
+    const s = Math.floor(elapsed);
+    const sec = s % 60;
+    const mm = String(minutes).padStart(2,'0');
+    const ss = String(sec).padStart(2,'0');
+    document.getElementById('adminTimerMain').textContent = `${mm}:${ss}`;
+    const sp = document.getElementById('adminTimerStoppage');
+    if (stoppage > 0) {
+      sp.textContent = minutes >= halfMax ? ` +${minutes - halfMax}'` : ` +${stoppage}'`;
+    } else {
+      sp.textContent = '';
+    }
+  }
+
+  function renderTopbarTimer(elapsed, stoppage) {
+    document.getElementById('liveTimer').textContent = fmtTime(elapsed);
+  }
+
+  // ─── Logo preview ───
+  function setLogoPreview(imgId, rowId, src) {
+    const row = document.getElementById(rowId);
+    const img = document.getElementById(imgId);
+    if (src) { img.src = src; row.style.display = 'flex'; }
+    else { row.style.display = 'none'; }
+  }
+
+  // ─── Scorers ───
+  function renderScorers(scorers, homeName, awayName) {
+    const el = document.getElementById('scorerList');
+    if (!scorers.length) {
+      el.innerHTML = '<div style="text-align:center;color:var(--subtext);padding:24px;font-size:13px">Δεν υπάρχουν σκόρερ ακόμα</div>';
+      return;
+    }
+    el.innerHTML = [...scorers].sort((a,b) => a.minute - b.minute).map(s => `
+      <div class="scorer-row">
+        <span class="badge ${s.team === 'home' ? 'badge-home' : 'badge-away'}">
+          ${s.team === 'home' ? (homeName || 'Γηπ.') : (awayName || 'Φιλ.')}
+        </span>
+        <span class="scorer-row-name">⚽ ${esc(s.name)}</span>
+        <span class="scorer-row-min">${s.minute}'</span>
+        <button class="btn btn-red btn-xs" onclick="deleteScorer(${s.id})">✕</button>
+      </div>`).join('');
+  }
+
+  // ─── Sponsors ───
+  function renderSponsors(sponsors) {
+    const el = document.getElementById('sponsorGrid');
+    if (!sponsors.length) {
+      el.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--subtext);padding:24px;font-size:13px">Δεν υπάρχουν χορηγοί ακόμα</div>';
+      return;
+    }
+    el.innerHTML = sponsors.map(sp => `
+      <div class="sponsor-card" draggable="true" data-id="${sp.id}">
+        <div class="drag-handle">⠿⠿</div>
+        <img src="${sp.path}" alt="${esc(sp.name)}">
+        <div class="sponsor-card-name">${esc(sp.name)}</div>
+        <button class="btn btn-red btn-xs" onclick="deleteSponsor(${sp.id})">✕</button>
+      </div>`).join('');
+  }
+
+  // ─── Tabs ───
+  function showTab(name, btn) {
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('[data-tab-btn]').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+    if (btn) btn.classList.add('active');
+  }
+
+  // ─── API helpers ───
+  async function api(method, url, body) {
+    const opts = { method, headers: {} };
+    if (body) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+    try {
+      const r = await fetch(url, opts);
+      return r.json();
+    } catch(e) { toast('Σφάλμα σύνδεσης', true); }
+  }
+
+  async function uploadFile(target, input) {
+    if (!input.files[0]) return;
+    const fd = new FormData();
+    fd.append('file', input.files[0]);
+    try {
+      const r = await fetch(`/api/upload/${target}`, { method: 'POST', body: fd });
+      const data = await r.json();
+      if (data.ok) toast('Φορτώθηκε επιτυχώς!');
+      input.value = '';
+    } catch(e) { toast('Σφάλμα ανεβάσματος', true); }
+  }
+
+  async function removeLogo(target) {
+    await api('DELETE', `/api/upload/${target}`);
+    toast('Αφαιρέθηκε');
+  }
+
+  // ─── Settings ───
+  function saveSettings() {
+    api('POST', '/api/settings', {
+      homeName:        document.getElementById('inputHome').value,
+      awayName:        document.getElementById('inputAway').value,
+      competitionName: document.getElementById('inputComp').value,
+    }).then(() => toast('Αποθηκεύτηκε!'));
+  }
+
+  // ─── Score ───
+  function changeScore(team, delta) {
+    api('POST', '/api/score', { team, delta });
+  }
+
+  // ─── Timer ───
+  function timerStartPause() {
+    if (curState && curState.timer.running) {
+      api('POST', '/api/timer/pause');
+    } else {
+      api('POST', '/api/timer/start');
+    }
+  }
+
+  function timerReset() {
+    api('POST', '/api/timer/reset');
+  }
+
+  function setHalf(h) {
+    api('POST', '/api/timer/half', { half: h });
+  }
+
+  function setTimerManual() {
+    const m = parseInt(document.getElementById('setMin').value) || 0;
+    const s = parseInt(document.getElementById('setSec').value) || 0;
+    api('POST', '/api/timer/set', { minutes: m, seconds: s })
+      .then(() => toast(`Χρόνος → ${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`));
+  }
+
+  function quickSet(seconds) {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    document.getElementById('setMin').value = m;
+    document.getElementById('setSec').value = s;
+    api('POST', '/api/timer/set', { minutes: m, seconds: s })
+      .then(() => toast(`Χρόνος → ${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`));
+  }
+
+  function changeStoppage(delta, reset) {
+    const cur = (curState && curState.timer.stoppageTime) || 0;
+    const next = reset ? 0 : Math.max(0, cur + delta);
+    document.getElementById('stoppageVal').textContent = next;
+    api('POST', '/api/timer/stoppage', { minutes: next });
+  }
+
+  function setStatus(status) {
+    api('POST', '/api/status', { status });
+    toast({ pre: 'Πριν Αγώνα', live: 'Αγώνας!', halftime: 'Ημίχρονο', finished: 'Τελικό' }[status]);
+  }
+
+  // ─── Scorers ───
+  function addScorer() {
+    const team   = document.getElementById('scorerTeam').value;
+    const name   = document.getElementById('scorerName').value.trim();
+    const minute = document.getElementById('scorerMinute').value;
+    if (!name) { toast('Εισάγετε όνομα παίκτη', true); return; }
+    api('POST', '/api/scorer', { team, name, minute })
+      .then(() => {
+        document.getElementById('scorerName').value = '';
+        document.getElementById('scorerMinute').value = '';
+        toast('Σκόρερ προστέθηκε!');
+      });
+  }
+
+  function deleteScorer(id) {
+    api('DELETE', `/api/scorer/${id}`).then(() => toast('Σκόρερ αφαιρέθηκε'));
+  }
+
+  // ─── Sponsors ───
+  function deleteSponsor(id) {
+    api('DELETE', `/api/sponsor/${id}`).then(() => toast('Χορηγός αφαιρέθηκε'));
+  }
+
+  // ─── Sponsor Drag & Drop ───
+  let dndSrc = null;
+
+  (function initSponsorDnd() {
+    const grid = document.getElementById('sponsorGrid');
+
+    grid.addEventListener('dragstart', e => {
+      const card = e.target.closest('.sponsor-card');
+      if (!card) return;
+      dndSrc = card;
+      e.dataTransfer.effectAllowed = 'move';
+      setTimeout(() => card.classList.add('dragging'), 0);
+    });
+
+    grid.addEventListener('dragover', e => {
+      e.preventDefault();
+      if (!dndSrc) return;
+      const target = e.target.closest('.sponsor-card');
+      if (!target || target === dndSrc) return;
+      const box = target.getBoundingClientRect();
+      const insertAfter = e.clientX > box.left + box.width / 2;
+      grid.insertBefore(dndSrc, insertAfter ? target.nextSibling : target);
+    });
+
+    grid.addEventListener('dragend', () => {
+      if (!dndSrc) return;
+      dndSrc.classList.remove('dragging');
+      const ids = [...grid.querySelectorAll('.sponsor-card')].map(c => parseInt(c.dataset.id));
+      api('POST', '/api/sponsors/reorder', { ids }).then(() => toast('Σειρά χορηγών αποθηκεύτηκε'));
+      dndSrc = null;
+    });
+  })();
+
+  // ─── Toast ───
+  let toastTimer;
+  function toast(msg, isError) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.style.background = isError ? '#4b1414' : 'var(--surface2)';
+    el.style.borderColor = isError ? 'var(--red)' : 'var(--border2)';
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+  }
+
+  // ─── Goal Animation ───
+  function triggerGoal(team) {
+    api('POST', '/api/goal-animation', { team });
+  }
+
+  // ─── Substitution ───
+  let subTeam = 'home';
+  document.getElementById('subTeamHome').classList.add('btn-active-half');
+
+  function selectSubTeam(team, btn) {
+    subTeam = team;
+    document.getElementById('subTeamHome').classList.toggle('btn-active-half', team === 'home');
+    document.getElementById('subTeamAway').classList.toggle('btn-active-half', team === 'away');
+    populateSubDropdowns(team);
+  }
+
+  function populateSubDropdowns(team) {
+    if (!curState) return;
+    const isHome  = team === 'home';
+    const lineup  = curState.lineup || {};
+    const starters = (isHome ? lineup.home : lineup.away) || [];
+    const subsText = (isHome ? lineup.homeSubs : lineup.awaySubs) || '';
+
+    // Starters → player out
+    const starterOpts = starters
+      .filter(p => p.name && p.name.trim())
+      .map(p => {
+        const label = p.number ? `${p.number}. ${p.name.trim()}` : p.name.trim();
+        return `<option value="${esc(p.name.trim())}">${esc(label)}</option>`;
+      }).join('');
+
+    // Bench → player in (split by newline or comma)
+    const benchOpts = subsText
+      .split(/[\n,]/)
+      .map(s => s.trim())
+      .filter(Boolean)
+      .map(n => `<option value="${esc(n)}">${esc(n)}</option>`)
+      .join('');
+
+    document.getElementById('subPlayerOut').innerHTML =
+      '<option value="">— Επιλογή (11άδα) —</option>' + starterOpts;
+    document.getElementById('subPlayerIn').innerHTML  =
+      '<option value="">— Επιλογή (Πάγκος) —</option>' + benchOpts;
+  }
+
+  function triggerSubstitution() {
+    const playerIn  = document.getElementById('subPlayerIn').value.trim();
+    const playerOut = document.getElementById('subPlayerOut').value.trim();
+    if (!playerIn || !playerOut) { toast('Επιλέξτε και τους δύο παίκτες', true); return; }
+    api('POST', '/api/substitution', { team: subTeam, playerIn, playerOut })
+      .then(() => {
+        document.getElementById('subPlayerIn').selectedIndex  = 0;
+        document.getElementById('subPlayerOut').selectedIndex = 0;
+        toast('Αλλαγή εμφανίστηκε!');
+      });
+  }
+
+  // ─── Lineup ───
+  function buildLineupRows(containerId, players) {
+    const el = document.getElementById(containerId);
+    el.innerHTML = players.map((p, i) => `
+      <div class="lineup-player-row">
+        <input type="number" class="lineup-num-input" data-index="${i}" data-side="${containerId}"
+          placeholder="#" min="1" max="99" value="${esc(String(p.number||''))}"
+          style="text-align:center">
+        <input type="text" class="lineup-name-input" data-index="${i}" data-side="${containerId}"
+          placeholder="Παίκτης ${i+1}" value="${esc(p.name||'')}">
+      </div>`).join('');
+  }
+
+  function getLineupData(containerId) {
+    const nums  = document.querySelectorAll(`#${containerId} .lineup-num-input`);
+    const names = document.querySelectorAll(`#${containerId} .lineup-name-input`);
+    return Array.from(nums).map((n, i) => ({
+      number: n.value.trim(),
+      name:   names[i].value.trim(),
+    }));
+  }
+
+  function saveLineup() {
+    const home      = getLineupData('homeLineupRows');
+    const away      = getLineupData('awayLineupRows');
+    const homeCoach = document.getElementById('homeCoachInput').value.trim();
+    const awayCoach = document.getElementById('awayCoachInput').value.trim();
+    const homeSubs  = document.getElementById('homeSubsInput').value;
+    const awaySubs  = document.getElementById('awaySubsInput').value;
+    api('POST', '/api/lineup', { home, away, homeCoach, awayCoach, homeSubs, awaySubs })
+      .then(() => toast('11άδες αποθηκεύτηκαν!'));
+  }
+
+  function initLineupRows(st) {
+    const homePlayers = st.lineup?.home || Array.from({length:11},()=>({number:'',name:''}));
+    const awayPlayers = st.lineup?.away || Array.from({length:11},()=>({number:'',name:''}));
+    buildLineupRows('homeLineupRows', homePlayers);
+    buildLineupRows('awayLineupRows', awayPlayers);
+    document.getElementById('homeCoachInput').value = st.lineup?.homeCoach || '';
+    document.getElementById('awayCoachInput').value = st.lineup?.awayCoach || '';
+    document.getElementById('homeSubsInput').value  = st.lineup?.homeSubs  || '';
+    document.getElementById('awaySubsInput').value  = st.lineup?.awaySubs  || '';
+    document.getElementById('lineupHomeLabel').textContent = '🏠 ' + st.homeTeam.name;
+    document.getElementById('lineupAwayLabel').textContent = '✈️ ' + st.awayTeam.name;
+  }
+
+  let lineupInitialized = false;
+  socket.on('stateUpdate', st => {
+    if (!lineupInitialized) { initLineupRows(st); lineupInitialized = true; }
+    if (document.getElementById('lineupHomeLabel'))
+      document.getElementById('lineupHomeLabel').textContent = '🏠 ' + st.homeTeam.name;
+    if (document.getElementById('lineupAwayLabel'))
+      document.getElementById('lineupAwayLabel').textContent = '✈️ ' + st.awayTeam.name;
+    // Keep substitution dropdowns in sync with lineup
+    populateSubDropdowns(subTeam);
+  });
+
+  // ─── Escape ───
+  function esc(str) {
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  // ─── Keyboard shortcuts ───
+  document.addEventListener('keydown', e => {
+    if (['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+    if (e.key === ' ') { e.preventDefault(); timerStartPause(); }
+    if (e.key === 'h' || e.key === 'H') changeScore('home', 1);
+    if (e.key === 'a' || e.key === 'A') changeScore('away', 1);
+  });
+</script>
+</body>
+</html>
